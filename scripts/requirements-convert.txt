@@ -1,0 +1,4 @@
+torch>=2.4,<3
+transformers>=4.45,<5
+huggingface_hub[cli]>=0.34,<1
+numpy>=1.26,<3
