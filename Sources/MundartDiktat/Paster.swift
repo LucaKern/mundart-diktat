@@ -13,10 +13,13 @@ final class Paster {
         pressCommandV()
 
         // The other app reads the clipboard a moment after the key press, and nothing tells us when.
-        let work = DispatchWorkItem { [swap] in swap.restore() }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.finish() } }
         restore = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
     }
+
+    /// The other app may still need the text on the clipboard.
+    var isPasting: Bool { restore != nil }
 
     /// Gives the clipboard back at once, for example before the app quits.
     func finish() {

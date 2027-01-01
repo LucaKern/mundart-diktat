@@ -41,10 +41,8 @@ public enum ModelDownloader {
         let task = session.downloadTask(with: address)
         do {
             try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { continuation in
-                    receiver.continuation = continuation
-                    task.resume()
-                }
+                task.resume()
+                try await receiver.wait()
             } onCancel: {
                 task.cancel()
             }
@@ -79,18 +77,31 @@ public enum ModelDownloader {
 }
 
 /// URLSession calls this from one queue, one call after the other.
-private final class Receiver: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    var continuation: CheckedContinuation<Void, Error>? // set before the download starts
+final class Receiver: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let file: URL
     private let size: Int64
     private let progress: @Sendable (Int) -> Void
     private var lastPercent = -1
     private var problem: Error?
 
+    // The end can come before or after `wait`, for example when the download is cancelled at once.
+    private let lock = NSLock()
+    private var result: Result<Void, Error>?
+    private var continuation: CheckedContinuation<Void, Error>?
+
     init(file: URL, size: Int64, progress: @escaping @Sendable (Int) -> Void) {
         self.file = file
         self.size = size
         self.progress = progress
+    }
+
+    /// Returns when the download has ended. Call it once.
+    func wait() async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            defer { lock.unlock() }
+            if let result { continuation.resume(with: result) } else { self.continuation = continuation }
+        }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
@@ -117,11 +128,9 @@ private final class Receiver: NSObject, URLSessionDownloadDelegate, @unchecked S
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error = error ?? problem {
-            continuation?.resume(throwing: error)
-        } else {
-            continuation?.resume()
-        }
-        continuation = nil
+        let result: Result<Void, Error> = (error ?? problem).map { .failure($0) } ?? .success(())
+        lock.lock()
+        defer { lock.unlock() }
+        if let continuation { continuation.resume(with: result) } else { self.result = result }
     }
 }

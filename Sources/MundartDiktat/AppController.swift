@@ -67,18 +67,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// whisper.cpp crashes if the app exits while it loads a model or transcribes, so let that finish first.
+    /// The same goes for a paste, or the other app would get the old clipboard content.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let busy = loading ?? transcribing else { return .terminateNow }
+        guard download != nil || loading != nil || transcribing != nil || paster.isPasting else { return .terminateNow }
+        download?.task.cancel()
         afterDictation = []
         Task {
-            await busy.value
+            while let busy = download?.task ?? loading ?? transcribing { await busy.value }
+            while paster.isPasting { try? await Task.sleep(for: .milliseconds(50)) }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        download?.task.cancel()
         recorder.cancel()
         paster.finish()
         // whisper.cpp's Metal part expects the model to be freed before the app exits.
@@ -135,7 +137,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Cancels, switches or downloads, depending on what the model's menu entry shows.
     private func pick(_ model: CatalogModel) {
         switch modelState(model) {
-        case .inUse: break
+        case .inUse: settings.chosenModel = file(of: model) // another model may be waiting for the dictation to end
         case .downloading: download?.task.cancel()
         case .ready: use(file(of: model))
         case .missing: startDownload(model)

@@ -101,6 +101,25 @@ struct DownloaderTests {
         await #expect(throws: CancellationError.self) { try await download.value }
         #expect(try leftovers().isEmpty)
     }
+
+    @Test func cancelAtOnceLeavesNothing() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try content.write(to: root.appendingPathComponent("model.bin"))
+        let (wanted, root, models) = (model(), root, models)
+        let download = Task { try await ModelDownloader.download(wanted, from: root, to: models) { _ in } }
+        download.cancel()
+        await #expect(throws: CancellationError.self) { try await download.value }
+        #expect(try leftovers().isEmpty)
+    }
+
+    /// A cancelled download can end before anyone waits for it. This must not wait forever.
+    @Test(.timeLimit(.minutes(1))) func rememberAnEarlyEnd() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let receiver = Receiver(file: root, size: 1) { _ in }
+        let session = URLSession(configuration: .ephemeral)
+        receiver.urlSession(session, task: session.downloadTask(with: root), didCompleteWithError: URLError(.cancelled))
+        await #expect(throws: URLError.self) { try await receiver.wait() }
+    }
 }
 
 /// Answers every request on 127.0.0.1 in the same way.
