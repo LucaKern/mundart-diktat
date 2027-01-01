@@ -71,6 +71,31 @@ struct SpeechGateTests {
         #expect(range.count < 4 * 16_000)
         #expect(range.contains(60 * 16_000) && range.contains(63 * 16_000 - 1))
     }
+
+    @Test func shortensLongPauses() throws {
+        let first = tone(seconds: 1, level: 0.1)
+        let second = tone(seconds: 1.5, level: 0.2)
+        let trimmed = try #require(SpeechGate.trimmed(first + [Float](repeating: 0, count: 5 * 16_000) + second))
+        #expect(trimmed.count == first.count + 9_600 + second.count)
+        #expect(Array(trimmed.prefix(first.count)) == first)
+        #expect(Array(trimmed.suffix(second.count)) == second)
+    }
+
+    @Test func keepsShortPauses() {
+        let speech = tone(seconds: 1, level: 0.1)
+        let recording = speech + [Float](repeating: 0, count: 16_000) + speech
+        #expect(SpeechGate.trimmed(recording) == recording)
+        #expect(SpeechGate.trimmed([Float](repeating: 0, count: 48_000)) == nil)
+    }
+
+    @Test func shortensEveryLongPause() throws {
+        let speech = tone(seconds: 1, level: 0.1)
+        let pauses = [3, 1, 10].map { [Float](repeating: 0, count: $0 * 16_000) }
+        let recording = speech + pauses[0] + speech + pauses[1] + speech + pauses[2] + speech
+        let trimmed = try #require(SpeechGate.trimmed(recording))
+        #expect(trimmed.count == 4 * speech.count + 9_600 + 16_000 + 9_600)
+        #expect(Array(trimmed.suffix(speech.count)) == speech)
+    }
 }
 
 struct HoldKeyTests {
