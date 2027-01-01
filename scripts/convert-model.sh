@@ -1,12 +1,21 @@
 #!/bin/bash
-# Turns the Swiss German model from Hugging Face into a file the app can load.
-# Downloads about 1.6 GB. Everything stays in the build folder, except the finished model.
+# Turns a Swiss German Whisper model from Hugging Face into files the app can load.
+# Everything stays in the build folder.
+#
+#   scripts/convert-model.sh turbo     gcoli's model, 1.6 GB download, fast (default)
+#   scripts/convert-model.sh gschribe  Gschribe's model, about 3 GB download, slower
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-MODEL=gcoli/whisper-large-v3-turbo-swiss-german-mit
+NAME="${1:-turbo}"
+case "$NAME" in
+    turbo) MODEL=gcoli/whisper-large-v3-turbo-swiss-german-mit ;;
+    gschribe) MODEL=WenjaDebug/whisper-large-v3-schweizerdeutsch ;;
+    *) echo "Unknown model: $NAME. Use turbo or gschribe." >&2; exit 1 ;;
+esac
 SOURCE=build/whisper.cpp
-DOWNLOAD=build/model
+DOWNLOAD="build/model-$NAME"
+WORK="build/work-$NAME"
 VENV=build/convert-venv
 PYTHON="${PYTHON:-python3}"
 
@@ -22,10 +31,10 @@ if [ "${SKIP_DOWNLOAD:-}" != 1 ]; then
 fi
 "$VENV/bin/python" scripts/prepare_tokenizer.py "$DOWNLOAD"
 
-mkdir -p build/converted
-"$VENV/bin/python" "$SOURCE/models/convert-h5-to-ggml.py" "$DOWNLOAD" build/openai-whisper build/converted > build/converted/log.txt
+mkdir -p build/converted "$WORK"
+"$VENV/bin/python" "$SOURCE/models/convert-h5-to-ggml.py" "$DOWNLOAD" build/openai-whisper "$WORK" > "$WORK/log.txt"
 for type in q5_0 q8_0; do
-    "$SOURCE/build/bin/whisper-quantize" build/converted/ggml-model.bin "build/converted/swiss-german-turbo-$type.bin" "$type" >> build/converted/log.txt
+    "$SOURCE/build/bin/whisper-quantize" "$WORK/ggml-model.bin" "build/converted/swiss-german-$NAME-$type.bin" "$type" >> "$WORK/log.txt"
 done
 ls -lh build/converted
 echo "Pick one of the .bin files in the app, or copy it to:"

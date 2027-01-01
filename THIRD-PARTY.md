@@ -27,3 +27,6 @@
 - **[gcoli/whisper-large-v3-turbo-swiss-german-mit](https://huggingface.co/gcoli/whisper-large-v3-turbo-swiss-german-mit)**,
   MIT according to its page. Based on OpenAI's Whisper large-v3-turbo. Its page names the Swiss Parliaments Corpus
   and recordings of the Zurich city parliament as training data.
+- **[WenjaDebug/whisper-large-v3-schweizerdeutsch](https://huggingface.co/WenjaDebug/whisper-large-v3-schweizerdeutsch)** (optional),
+  the Gschribe model by Benjamin Dorn, MIT according to its page. Based on OpenAI's Whisper large-v3. Its page names
+  SPC_R (CC BY 4.0) and the All Swiss German Dialects Test Set (MIT), both by FHNW, and the author's own recordings as training data.

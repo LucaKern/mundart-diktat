@@ -53,7 +53,8 @@ It writes High German, not dialect.
 swift run -c release mundart-cli --model build/converted/swiss-german-turbo-q5_0.bin recording.wav
 ```
 
-Any Whisper model in whisper.cpp's format works, both here and in the app.
+`scripts/convert-model.sh gschribe` downloads and converts the larger [Gschribe model](https://huggingface.co/WenjaDebug/whisper-large-v3-schweizerdeutsch)
+as an alternative. Any other Whisper model in whisper.cpp's format works too, both here and in the app.
 
 ## Develop
 
