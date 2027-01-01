@@ -1,6 +1,6 @@
 #!/bin/bash
 # Turns a Swiss German Whisper model from Hugging Face into files the app can load.
-# Everything stays in the build folder.
+# Works in the build folder, and puts the q8_0 file where the app finds it.
 #
 #   scripts/convert-model.sh turbo     gcoli's model, 1.6 GB download, fast (default)
 #   scripts/convert-model.sh gschribe  Gschribe's model, about 3 GB download, slower
@@ -37,5 +37,13 @@ for type in q5_0 q8_0; do
     "$SOURCE/build/bin/whisper-quantize" "$WORK/ggml-model.bin" "build/converted/swiss-german-$NAME-$type.bin" "$type" >> "$WORK/log.txt"
 done
 ls -lh build/converted
-echo "Pick one of the .bin files in the app, or copy it to:"
-echo "  ~/Library/Application Support/Mundart Diktat/models/"
+
+if [ "$(uname)" = Darwin ]; then
+    FILE="swiss-german-$NAME-q8_0.bin"
+    MODELS="$HOME/Library/Application Support/Mundart Diktat/models"
+    mkdir -p "$MODELS"
+    # -c shares the disk space with the original. The app must never see half a file.
+    cp -c "build/converted/$FILE" "$MODELS/../$FILE.copy"
+    mv "$MODELS/../$FILE.copy" "$MODELS/$FILE"
+    echo "Ready in the app: open the menu and pick it under Speech model."
+fi

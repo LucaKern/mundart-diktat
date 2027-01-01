@@ -3,7 +3,7 @@
 Schweizerdeutsch reden, Hochdeutsch schreiben. A small Mac menu bar app: hold a key, speak Swiss German,
 release, and High German text appears where your cursor is.
 
-- **Private.** Speech recognition runs on your Mac. The app makes no network calls, and recordings only exist in memory.
+- **Private.** Speech recognition runs on your Mac, and recordings only exist in memory. The app only goes online when you download a speech model.
 - **Swiss spelling.** Always ss, never ß.
 - **Your own words.** Keep a list of names and places the model should know.
 - **German and English interface.**
@@ -16,8 +16,7 @@ release, and High German text appears where your cursor is.
 You need a Mac with macOS 14 or newer and Apple's Command Line Tools (`xcode-select --install`).
 
 ```bash
-scripts/build-app.sh       # builds whisper.cpp and the app
-scripts/convert-model.sh   # downloads the speech model (1.6 GB) and converts it
+scripts/build-app.sh   # builds whisper.cpp and the app
 open "build/Mundart Diktat.app"
 ```
 
@@ -25,7 +24,7 @@ The setup window asks for three things:
 
 1. **Microphone**, to hear you while you hold the key.
 2. **Accessibility**, to notice the held key and to insert the text.
-3. **Speech model.** Choose `build/converted/swiss-german-turbo-q5_0.bin`. The `q8_0` file is larger and may be a little more accurate.
+3. **Speech model.** One click downloads gcoli Turbo (874 MB).
 
 After a rebuild, macOS may treat the app as a new one. If the key stops working, remove the app from
 System Settings > Privacy & Security > Accessibility and allow it again.
@@ -38,23 +37,40 @@ If you press any other key while holding, the recording is thrown away, so short
 The app pastes the text and then puts your old clipboard content back.
 If the text landed in the wrong place, choose **Copy last text** in the menu.
 
+Under **Speech model** in the menu you can switch between two models, or pick your own file:
+
+| Model | Size | |
+| --- | --- | --- |
+| gcoli Turbo | 874 MB | fast |
+| Gschribe | 1.7 GB | larger, slower |
+
+Click a model to download it. Click again to cancel. The app checks each download before using it,
+and keeps the models in `~/Library/Application Support/Mundart Diktat/models`.
+
 ## What to expect
 
-The [speech model](https://huggingface.co/gcoli/whisper-large-v3-turbo-swiss-german-mit) is by gcoli.
+The suggested [speech model](https://huggingface.co/gcoli/whisper-large-v3-turbo-swiss-german-mit) is by gcoli.
 In its author's test on read Swiss German sentences, 25.9 % of words differed from the reference text,
 compared with 28.5 % for the normal Whisper model. Some of these differences are only another way to say the same thing in High German.
 It writes High German, not dialect.
 
-## Compare models
+## Convert and compare models
+
+The downloads are converted copies of models on Hugging Face. To convert them yourself and add them to the app's list:
+
+```bash
+scripts/convert-model.sh            # gcoli Turbo, 1.6 GB download
+scripts/convert-model.sh gschribe   # Gschribe, about 3 GB download
+```
 
 `mundart-cli` transcribes recordings and shows how long it took:
 
 ```bash
-swift run -c release mundart-cli --model build/converted/swiss-german-turbo-q5_0.bin recording.wav
+swift run -c release mundart-cli --model build/converted/swiss-german-turbo-q8_0.bin recording.wav
 ```
 
-`scripts/convert-model.sh gschribe` downloads and converts the larger [Gschribe model](https://huggingface.co/WenjaDebug/whisper-large-v3-schweizerdeutsch)
-as an alternative. Any other Whisper model in whisper.cpp's format works too, both here and in the app.
+The larger model is [Gschribe](https://huggingface.co/WenjaDebug/whisper-large-v3-schweizerdeutsch).
+Any other Whisper model in whisper.cpp's format works too, both here and in the app.
 
 ## Develop
 
@@ -62,8 +78,8 @@ as an alternative. Any other Whisper model in whisper.cpp's format works too, bo
 
 | Folder | Content |
 | --- | --- |
-| `Sources/MundartCore` | Spelling, word list, silence check, key handling, clipboard. No Mac interface, fully tested |
-| `Sources/MundartEngine` | Speech recognition with whisper.cpp |
+| `Sources/MundartCore` | Spelling, word list, silence check, key handling, clipboard, model list. No Mac interface, fully tested |
+| `Sources/MundartEngine` | Speech recognition with whisper.cpp, and the model download |
 | `Sources/MundartDiktat` | The menu bar app |
 | `Sources/mundart-cli` | The command line tool |
 
