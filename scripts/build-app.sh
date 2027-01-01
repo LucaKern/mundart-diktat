@@ -11,7 +11,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/MundartDiktat" "$APP/Contents/MacOS/MundartDiktat"
 cp Info.plist "$APP/Contents/Info.plist"
-cp LICENSE THIRD-PARTY.md Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp LICENSE THIRD-PARTY.md "$APP/Contents/Resources/"
+cp -R Resources/ "$APP/Contents/Resources/"
 
 # "-" signs for this Mac only. Set SIGN_IDENTITY to use a certificate.
 codesign --force --sign "${SIGN_IDENTITY:--}" "$APP"
