@@ -187,6 +187,51 @@ struct ModelFileTests {
     }
 }
 
+struct ModelCatalogTests {
+    private let model = CatalogModel(name: .turboName, fileName: "m.bin", size: 6, sha256: "")
+
+    @Test func everyEntryIsComplete() {
+        for model in ModelCatalog.all {
+            #expect(model.size > 0 && model.fileName.hasSuffix(".bin"))
+            #expect(model.sha256.count == 64 && model.sha256.allSatisfy { "0123456789abcdef".contains($0) })
+        }
+        #expect(Set(ModelCatalog.all.map(\.fileName)).count == ModelCatalog.all.count)
+    }
+
+    @Test func readyNeedsTheRightSizeAndFormat() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(model.fileName)
+        #expect(!model.isReady(in: folder))
+        try Data("<html>".utf8).write(to: file)
+        #expect(!model.isReady(in: folder))
+        try Data([0x6c, 0x6d, 0x67, 0x67, 1]).write(to: file)
+        #expect(!model.isReady(in: folder))
+        try Data([0x6c, 0x6d, 0x67, 0x67, 1, 2]).write(to: file)
+        #expect(model.isReady(in: folder))
+    }
+
+    @Test func picksTheState() {
+        func state(inUse: Bool = false, ready: Bool = false, percent: Int? = nil) -> ModelState {
+            ModelState(isInUse: inUse, isReady: ready, percent: percent)
+        }
+        #expect(state() == .missing)
+        #expect(state(percent: 0) == .downloading(percent: 0))
+        #expect(state(ready: true) == .ready)
+        #expect(state(inUse: true, ready: true) == .inUse)
+    }
+
+    @Test func titlesShowTheState() {
+        let turbo = ModelCatalog.turbo
+        #expect(ModelState.inUse.title(of: turbo, .german) == "gcoli Turbo (schnell)")
+        #expect(ModelState.ready.title(of: turbo, .english) == "gcoli Turbo (fast) – ready on this Mac")
+        #expect(ModelState.missing.title(of: turbo, .german) == "gcoli Turbo (schnell) – Herunterladen, 874 MB")
+        #expect(ModelState.missing.title(of: ModelCatalog.gschribe, .english).hasSuffix("Download, 1.7 GB"))
+        #expect(ModelState.downloading(percent: 42).title(of: turbo, .german) == "gcoli Turbo (schnell) – 42 %, klicken zum Abbrechen")
+    }
+}
+
 struct WAVFileTests {
     private func wav(rate: UInt32 = 16_000, extraChunk: Bool = false, samples: [Int16]) -> Data {
         func bytes<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }

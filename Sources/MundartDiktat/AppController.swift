@@ -11,21 +11,33 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case problem(Message)
     }
 
+    private struct Download {
+        let model: CatalogModel
+        let task: Task<Void, Never>
+        var percent = 0
+    }
+
     private let settings = Settings()
     private let recorder = Recorder()
     private let paster = Paster()
     private lazy var keys = KeyWatcher(key: settings.holdKey)
     private lazy var setup = SetupWindow(steps: [
-        .init(title: .microphoneTitle, why: .microphoneWhy, button: .allow,
+        .init(title: .microphoneTitle, why: .microphoneWhy, button: Message.allow.text,
               isDone: { Permissions.microphone }, action: Permissions.askForMicrophone),
-        .init(title: .keyboardTitle, why: .keyboardWhy, button: .allow,
+        .init(title: .keyboardTitle, why: .keyboardWhy, button: Message.allow.text,
               isDone: { Permissions.keyboard }, action: Permissions.askForKeyboard),
-        .init(title: .modelTitle, why: .modelWhy, button: .choose,
-              isDone: { [weak self] in self?.transcriber != nil }, action: { [weak self] in self?.chooseModel() }),
+        .init(title: .modelTitle, why: .modelWhy, button: { [weak self] in self?.setupButton($0) ?? "" },
+              isDone: { [weak self] in self?.transcriber != nil || self?.loading != nil },
+              action: { [weak self] in self?.setupModel() }),
     ])
 
     private var statusItem: NSStatusItem!
     private var transcriber: Transcriber?
+    private var activeModel: URL? // the loaded model, or the one being loaded
+    private var loading: Task<Void, Never>?
+    private var download: Download?
+    private var modelItems: [NSMenuItem] = []
+    private var afterDictation: [() -> Void] = []
     private var lastText: String?
     private var timeLimit: Timer?
     private var state = State.loading { didSet { showState() } }
@@ -54,6 +66,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        download?.task.cancel()
         recorder.cancel()
         paster.finish()
         // whisper.cpp's Metal part expects the model to be freed before the app exits.
@@ -73,25 +86,109 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var modelURL: URL? { ModelFile.locate(chosen: settings.chosenModel, folder: Settings.modelFolder) }
 
+    /// Call this through `whenIdle`: a running dictation needs its model until the end.
     private func loadModel() {
+        let previous = loading
+        previous?.cancel()
+        loading = nil
         transcriber = nil
-        guard let url = modelURL else {
+        activeModel = modelURL
+        guard let url = activeModel else {
             state = .problem(.noModel)
             return
         }
         state = .loading
-        Task {
+        loading = Task {
+            // Never keep two models in memory. A cancelled load was replaced by a newer one.
+            await previous?.value
+            guard !Task.isCancelled else { return }
             // Loading takes seconds, so keep it off the main thread.
             let loaded = await Task.detached { try? Transcriber(model: url) }.value
+            guard !Task.isCancelled else { return }
+            loading = nil
             transcriber = loaded
             settle()
-            if loaded == nil { state = .problem(.badModel) }
+            if loaded == nil {
+                activeModel = nil
+                state = .problem(.badModel)
+            }
         }
+    }
+
+    private func use(_ url: URL) {
+        settings.chosenModel = url
+        whenIdle { self.loadModel() }
+    }
+
+    /// Cancels, switches or downloads, depending on what the model's menu entry shows.
+    private func pick(_ model: CatalogModel) {
+        switch modelState(model) {
+        case .inUse: break
+        case .downloading: download?.task.cancel()
+        case .ready: use(file(of: model))
+        case .missing: startDownload(model)
+        }
+    }
+
+    private func startDownload(_ model: CatalogModel) {
+        guard download == nil else { return }
+        if state == .problem(.downloadFailed) { settle() }
+        let task = Task {
+            do {
+                let file = try await ModelDownloader.download(
+                    model, from: ModelCatalog.downloadBase, to: Settings.modelFolder
+                ) { percent in
+                    Task { @MainActor in
+                        self.download?.percent = percent
+                        self.showModels()
+                    }
+                }
+                try Task.checkCancellation()
+                use(file)
+            } catch {
+                if !Task.isCancelled { whenIdle { self.state = .problem(.downloadFailed) } }
+            }
+            download = nil
+            showModels()
+        }
+        download = Download(model: model, task: task)
+        showModels()
+    }
+
+    private func file(of model: CatalogModel) -> URL { Settings.modelFolder.appendingPathComponent(model.fileName) }
+
+    private func modelState(_ model: CatalogModel) -> ModelState {
+        ModelState(isInUse: activeModel?.path == file(of: model).path, isReady: model.isReady(in: Settings.modelFolder),
+                   percent: download?.model == model ? download?.percent : nil)
+    }
+
+    /// Also runs while the menu is open, so that the percentage moves.
+    private func showModels() {
+        for (item, model) in zip(modelItems, ModelCatalog.all) {
+            let modelState = modelState(model)
+            item.title = modelState.title(of: model, settings.language)
+            item.state = modelState == .inUse ? .on : .off
+            // One download at a time. An item without an action is grey.
+            item.action = modelState == .missing && download != nil ? nil : #selector(pickModel)
+        }
+        setup.refresh()
+    }
+
+    private func setupButton(_ language: AppLanguage) -> String {
+        if let download { return "\(Message.cancel.text(language)) (\(download.percent) %)" }
+        if state == .problem(.downloadFailed) { return Message.tryAgain.text(language) }
+        return "\(Message.download.text(language)) (\(ModelCatalog.turbo.sizeText))"
+    }
+
+    private func setupModel() {
+        if let download { download.task.cancel() } else { pick(ModelCatalog.turbo) }
     }
 
     /// The resting state: ready, or what is missing.
     private func settle() {
-        if transcriber == nil {
+        if loading != nil {
+            state = .loading
+        } else if transcriber == nil {
             state = .problem(.noModel)
         } else {
             state = Permissions.keyboard ? .ready : .problem(.noKeyboardAccess)
@@ -108,12 +205,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard state == .recording else { return }
             endTimeLimit()
             recorder.cancel()
-            settle()
+            endDictation()
         }
     }
 
+    private var isDictating: Bool { state == .recording || state == .transcribing }
+
+    /// Runs `work` now, or right after the running dictation.
+    private func whenIdle(_ work: @escaping () -> Void) {
+        if isDictating { afterDictation.append(work) } else { work() }
+    }
+
+    private func endDictation(_ problem: Message? = nil) {
+        if let problem { state = .problem(problem) } else { settle() }
+        let waiting = afterDictation
+        afterDictation = []
+        waiting.forEach { $0() }
+    }
+
     private func startRecording() {
-        guard transcriber != nil, state != .recording, state != .transcribing else { return }
+        guard transcriber != nil, !isDictating else { return }
         guard Permissions.microphone else {
             state = .problem(.noMicrophone)
             setup.show(settings.language)
@@ -145,12 +256,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if let text = try await transcriber.transcribe(samples, words: words) {
                     lastText = text
                     paster.insert(settings.addSpace ? text + " " : text)
-                    settle()
+                    endDictation()
                 } else {
-                    state = .problem(.nothingHeard)
+                    endDictation(.nothingHeard)
                 }
             } catch {
-                state = .problem(.transcriptionFailed)
+                endDictation(.transcriptionFailed)
             }
         }
     }
@@ -212,9 +323,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         addSubmenu(languageMenu, .language, to: menu)
 
+        let modelMenu = NSMenu()
+        modelItems = ModelCatalog.all.enumerated().map { index, model in
+            let item = add(model.name, #selector(pickModel), to: modelMenu)
+            item.tag = index
+            return item
+        }
+        modelMenu.addItem(.separator())
+        let isOther = activeModel.map { active in !ModelCatalog.all.contains { file(of: $0).path == active.path } } ?? false
+        add(.otherFile, #selector(chooseFile), to: modelMenu).state = isOther ? .on : .off
+        addSubmenu(modelMenu, .modelTitle, to: menu)
+        showModels()
+
         add(.addSpace, #selector(toggleSpace), to: menu).state = settings.addSpace ? .on : .off
         add(.editWords, #selector(editWords), to: menu)
-        add(.chooseModel, #selector(chooseModel), to: menu)
         add(.showSetup, #selector(showSetup), to: menu)
         menu.addItem(.separator())
         add(.quit, #selector(quit), to: menu)
@@ -262,19 +384,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.open(file)
     }
 
-    @objc private func chooseModel() {
-        guard state != .recording, state != .transcribing, state != .loading else { return }
+    @objc private func pickModel(_ sender: NSMenuItem) { pick(ModelCatalog.all[sender.tag]) }
+
+    @objc private func chooseFile() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "bin") ?? .data]
         panel.directoryURL = Settings.modelFolder
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard ModelFile.isValid(url) else {
-            state = .problem(.badModel)
+            whenIdle { self.state = .problem(.badModel) }
             return
         }
-        settings.chosenModel = url
-        loadModel()
+        use(url)
     }
 
     @objc private func showSetup() { setup.show(settings.language) }

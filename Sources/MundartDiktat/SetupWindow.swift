@@ -7,7 +7,7 @@ final class SetupWindow: NSObject {
     struct Step {
         let title: Message
         let why: Message
-        let button: Message
+        let button: (AppLanguage) -> String
         let isDone: () -> Bool
         let action: () -> Void
     }
@@ -34,7 +34,7 @@ final class SetupWindow: NSObject {
             let button = NSButton(title: "", target: self, action: #selector(pressed))
             button.tag = index
             button.setContentHuggingPriority(.required, for: .horizontal)
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
 
             let text = NSStackView(views: [
                 label(step.title, font: .boldSystemFont(ofSize: 13)),
@@ -69,7 +69,7 @@ final class SetupWindow: NSObject {
         for (button, step) in zip(buttons, steps) {
             let done = step.isDone()
             button.isEnabled = !done
-            button.title = (done ? Message.done : step.button).text(language)
+            button.title = done ? Message.done.text(language) : step.button(language)
         }
     }
 

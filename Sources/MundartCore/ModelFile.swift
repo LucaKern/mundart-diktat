@@ -11,9 +11,12 @@ public enum ModelFile {
         return (try? file.read(upToCount: magic.count)) == magic
     }
 
-    /// The chosen file if it still works, otherwise the first usable one in the folder.
+    /// The chosen file if it still works, otherwise a usable one in the folder, the suggested model first.
     public static func locate(chosen: URL?, folder: URL) -> URL? {
         if let chosen, isValid(chosen) { return chosen }
+        if let known = ModelCatalog.all.first(where: { $0.isReady(in: folder) }) {
+            return folder.appendingPathComponent(known.fileName)
+        }
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return files
             .filter { $0.pathExtension == "bin" }

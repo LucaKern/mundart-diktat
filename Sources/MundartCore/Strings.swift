@@ -10,11 +10,12 @@ public enum AppLanguage: String, CaseIterable, Sendable {
 /// All text the app shows. A missing translation does not compile.
 public enum Message: CaseIterable, Sendable {
     case ready, loading, recording, transcribing
-    case noModel, badModel, noMicrophone, noKeyboardAccess, recordingFailed, transcriptionFailed, nothingHeard
+    case noModel, badModel, noMicrophone, noKeyboardAccess, recordingFailed, transcriptionFailed, nothingHeard, downloadFailed
     case holdKey, rightOption, rightCommand, rightControl, function
-    case language, addSpace, editWords, chooseModel, showSetup, copyLast, quit
+    case language, addSpace, editWords, showSetup, copyLast, quit
+    case turboName, gschribeName, otherFile, onThisMac, clickToCancel, download, cancel, tryAgain
     case setupTitle, setupIntro, microphoneTitle, microphoneWhy, keyboardTitle, keyboardWhy
-    case modelTitle, modelWhy, allow, choose, done, privacy
+    case modelTitle, modelWhy, allow, done, privacy
     case wordListHelp
 
     public func text(_ language: AppLanguage) -> String {
@@ -35,6 +36,7 @@ public enum Message: CaseIterable, Sendable {
         case .recordingFailed: ("Die Aufnahme hat nicht geklappt", "Recording failed")
         case .transcriptionFailed: ("Die Erkennung hat nicht geklappt", "Transcription failed")
         case .nothingHeard: ("Nichts gehört", "Nothing heard")
+        case .downloadFailed: ("Der Download hat nicht geklappt", "Download failed")
         case .holdKey: ("Taste zum Halten", "Key to hold")
         case .rightOption: ("Rechte Optionstaste ⌥", "Right Option ⌥")
         case .rightCommand: ("Rechte Befehlstaste ⌘", "Right Command ⌘")
@@ -43,10 +45,17 @@ public enum Message: CaseIterable, Sendable {
         case .language: ("Sprache der App", "App language")
         case .addSpace: ("Leerzeichen nach dem Text", "Add a space after the text")
         case .editWords: ("Eigene Wörter bearbeiten …", "Edit your own words …")
-        case .chooseModel: ("Sprachmodell wählen …", "Choose speech model …")
         case .showSetup: ("Einrichtung …", "Setup …")
         case .copyLast: ("Letzten Text kopieren", "Copy last text")
         case .quit: ("Mundart Diktat beenden", "Quit Mundart Diktat")
+        case .turboName: ("gcoli Turbo (schnell)", "gcoli Turbo (fast)")
+        case .gschribeName: ("Gschribe (grösser, langsamer)", "Gschribe (larger, slower)")
+        case .otherFile: ("Andere Datei …", "Other file …")
+        case .onThisMac: ("bereit auf diesem Mac", "ready on this Mac")
+        case .clickToCancel: ("klicken zum Abbrechen", "click to cancel")
+        case .download: ("Herunterladen", "Download")
+        case .cancel: ("Abbrechen", "Cancel")
+        case .tryAgain: ("Nochmals versuchen", "Try again")
         case .setupTitle: ("Mundart Diktat einrichten", "Set up Mundart Diktat")
         case .setupIntro:
             ("Taste halten, Schweizerdeutsch reden, loslassen. Der hochdeutsche Text erscheint dort, wo dein Cursor steht.",
@@ -61,14 +70,13 @@ public enum Message: CaseIterable, Sendable {
              "So the app can notice the held key and insert the text. What you type is not stored.")
         case .modelTitle: ("Sprachmodell", "Speech model")
         case .modelWhy:
-            ("Eine Datei, die mit .bin endet. Wie du sie bekommst, steht im README.",
-             "A file ending in .bin. The README explains how to get it.")
+            ("Wird einmal heruntergeladen und läuft dann auf diesem Mac. Im Menü gibt es noch ein anderes zur Auswahl.",
+             "Downloaded once, then it runs on this Mac. The menu offers another one.")
         case .allow: ("Erlauben", "Allow")
-        case .choose: ("Wählen …", "Choose …")
         case .done: ("Erledigt", "Done")
         case .privacy:
-            ("Alles läuft auf diesem Mac. Aufnahmen werden nicht gespeichert.",
-             "Everything runs on this Mac. Recordings are not saved.")
+            ("Die Erkennung läuft auf diesem Mac. Ins Internet geht die App nur, wenn du ein Sprachmodell herunterlädst. Aufnahmen werden nicht gespeichert.",
+             "Recognition runs on this Mac. The app only goes online when you download a speech model. Recordings are not saved.")
         case .wordListHelp:
             ("# Eigene Namen und Begriffe, einer pro Zeile. Das Wichtigste zuerst.\n# Speichern genügt, die App liest die Liste vor jedem Diktat.\n",
              "# Your own names and terms, one per line. Most important first.\n# Just save the file. The app reads it before each dictation.\n")
