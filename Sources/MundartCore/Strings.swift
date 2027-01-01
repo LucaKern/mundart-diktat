@@ -10,7 +10,7 @@ public enum AppLanguage: String, CaseIterable, Sendable {
 /// All text the app shows. A missing translation does not compile.
 public enum Message: CaseIterable, Sendable {
     case ready, loading, recording, transcribing
-    case noModel, badModel, noMicrophone, noKeyboardAccess, recordingFailed, transcriptionFailed, nothingHeard, downloadFailed
+    case noModel, badModel, noMicrophone, noKeyboardAccess, recordingFailed, transcriptionFailed, nothingHeard, otherApp, downloadFailed
     case holdKey, rightOption, rightCommand, rightControl, function
     case language, addSpace, editWords, showSetup, copyLast, quit
     case turboName, gschribeName, otherFile, onThisMac, clickToCancel, download, cancel, tryAgain
@@ -36,6 +36,7 @@ public enum Message: CaseIterable, Sendable {
         case .recordingFailed: ("Die Aufnahme hat nicht geklappt", "Recording failed")
         case .transcriptionFailed: ("Die Erkennung hat nicht geklappt", "Transcription failed")
         case .nothingHeard: ("Nichts gehört", "Nothing heard")
+        case .otherApp: ("Nicht eingefügt, weil du die App gewechselt hast", "Not inserted, because you switched apps")
         case .downloadFailed: ("Der Download hat nicht geklappt", "Download failed")
         case .holdKey: ("Taste zum Halten", "Key to hold")
         case .rightOption: ("Rechte Optionstaste ⌥", "Right Option ⌥")

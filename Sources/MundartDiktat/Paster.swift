@@ -45,13 +45,19 @@ final class Paster {
 }
 
 final class SystemClipboard: Clipboard {
+    private static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    private static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
     private let board = NSPasteboard.general
 
     var changeCount: Int { board.changeCount }
 
     func read() -> [NSPasteboardItem] {
+        let items = board.pasteboardItems ?? []
+        // Password managers clear what they copied after a while. They would not recognise a restored copy.
+        guard !items.contains(where: { $0.types.contains(Self.transient) || $0.types.contains(Self.concealed) })
+        else { return [] }
         // Items cannot be written back themselves, so copy their data.
-        (board.pasteboardItems ?? []).map { item in
+        return items.map { item in
             let copy = NSPasteboardItem()
             for type in item.types {
                 if let data = item.data(forType: type) { copy.setData(data, forType: type) }
@@ -69,8 +75,8 @@ final class SystemClipboard: Clipboard {
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)
         // Asks clipboard managers not to keep dictated text. See nspasteboard.org.
-        item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-        item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        item.setString("", forType: Self.transient)
+        item.setString("", forType: Self.concealed)
         board.prepareForNewContents(with: .currentHostOnly) // not to the iPhone over Universal Clipboard
         board.writeObjects([item])
     }

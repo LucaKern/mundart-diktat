@@ -272,6 +272,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard state == .recording else { return }
         endTimeLimit()
         state = .transcribing
+        let target = NSWorkspace.shared.frontmostApplication?.processIdentifier
         transcribing = Task {
             defer { transcribing = nil }
             // Sound arrives in chunks, and people let go of the key on their last syllable.
@@ -281,8 +282,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let words = settings.words
                 if let text = try await transcriber?.transcribe(samples, words: words) {
                     lastText = text
-                    paster.insert(settings.addSpace ? text + " " : text)
-                    endDictation()
+                    // Private words must not land in a chat that came to the front in the meantime.
+                    if NSWorkspace.shared.frontmostApplication?.processIdentifier == target {
+                        paster.insert(settings.addSpace ? text + " " : text)
+                        endDictation()
+                    } else {
+                        endDictation(.otherApp) // the menu still offers the text
+                    }
                 } else {
                     endDictation(.nothingHeard)
                 }
