@@ -29,7 +29,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         .init(title: .modelTitle, why: .modelWhy, button: { [weak self] in self?.setupButton($0) ?? "" },
               isDone: { [weak self] in self?.transcriber != nil || self?.loading != nil },
               action: { [weak self] in self?.setupModel() }),
-    ])
+    ], ready: { [weak self] in self.map { $0.settings.holdKey.readyHint($0.settings.language) } ?? "" })
 
     private var statusItem: NSStatusItem!
     private var transcriber: Transcriber?
@@ -392,12 +392,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let key = (sender.representedObject as? String).flatMap(HoldKey.init) else { return }
         settings.holdKey = key
         keys.change(to: key)
+        setup.refresh()
     }
 
     @objc private func pickLanguage(_ sender: NSMenuItem) {
         guard let language = (sender.representedObject as? String).flatMap(AppLanguage.init) else { return }
         settings.language = language
         showState()
+        setup.refresh()
     }
 
     @objc private func toggleSpace() { settings.addSpace.toggle() }

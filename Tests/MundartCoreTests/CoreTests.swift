@@ -311,6 +311,17 @@ struct LanguageTests {
         #expect(AppLanguage.preferred(from: []) == .english)
     }
 
+    @Test func readyHintNamesTheChosenKeyInBothLanguages() {
+        #expect(HoldKey.rightOption.readyHint(.german) == "Bereit. Halte die rechte Optionstaste ⌥ und rede.")
+        #expect(HoldKey.rightOption.readyHint(.english) == "Ready. Hold Right Option ⌥ and speak.")
+        #expect(HoldKey.function.readyHint(.english) == "Ready. Hold the fn key and speak.")
+        for language in AppLanguage.allCases {
+            let hints = HoldKey.allCases.map { $0.readyHint(language) }
+            #expect(Set(hints).count == HoldKey.allCases.count)
+            #expect(hints.allSatisfy { !$0.contains("ß") })
+        }
+    }
+
     @Test func noTextIsEmptyOrUsesSharpS() {
         for message in Message.allCases {
             #expect(!message.text(.german).isEmpty && !message.text(.english).isEmpty)

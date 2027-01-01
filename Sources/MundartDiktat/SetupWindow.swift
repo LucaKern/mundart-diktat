@@ -13,11 +13,17 @@ final class SetupWindow: NSObject {
     }
 
     private let steps: [Step]
+    /// The sentence shown once every step is done. Asked again on each refresh, so it follows the chosen key and language.
+    private let ready: () -> String
+    private var readyLabel: NSTextField?
     private var window: NSWindow?
     private var buttons: [NSButton] = []
     private var language = AppLanguage.english
 
-    init(steps: [Step]) { self.steps = steps }
+    init(steps: [Step], ready: @escaping () -> String) {
+        self.steps = steps
+        self.ready = ready
+    }
 
     func show(_ language: AppLanguage) {
         window?.close()
@@ -50,6 +56,12 @@ final class SetupWindow: NSObject {
             stack.addArrangedSubview(row)
             return button
         }
+        let readyLabel = NSTextField(wrappingLabelWithString: "")
+        readyLabel.font = .boldSystemFont(ofSize: 13)
+        readyLabel.preferredMaxLayoutWidth = 340
+        readyLabel.isHidden = true
+        stack.addArrangedSubview(readyLabel)
+        self.readyLabel = readyLabel
         stack.addArrangedSubview(label(.privacy, font: .systemFont(ofSize: 12), color: .secondaryLabelColor))
 
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -65,11 +77,19 @@ final class SetupWindow: NSObject {
     }
 
     func refresh() {
-        guard window != nil else { return }
+        guard let window, let readyLabel else { return }
+        var allDone = true
         for (button, step) in zip(buttons, steps) {
             let done = step.isDone()
+            if !done { allDone = false }
             button.isEnabled = !done
             button.title = done ? Message.done.text(language) : step.button(language)
+        }
+        // Say what to do next once nothing is missing, and take it back if a step is undone again.
+        if allDone { readyLabel.stringValue = ready() }
+        if readyLabel.isHidden == allDone {
+            readyLabel.isHidden = !allDone
+            if let stack = window.contentView { window.setContentSize(stack.fittingSize) }
         }
     }
 

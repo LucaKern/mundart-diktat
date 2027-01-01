@@ -93,4 +93,15 @@ extension HoldKey {
         case .function: .function
         }
     }
+
+    /// The last line of the setup window: everything is done, and this is how to dictate.
+    public func readyHint(_ language: AppLanguage) -> String {
+        let (german, english) = switch self {
+        case .rightOption: ("die rechte Optionstaste ⌥", "Right Option ⌥")
+        case .rightCommand: ("die rechte Befehlstaste ⌘", "Right Command ⌘")
+        case .rightControl: ("die rechte Controltaste ⌃", "Right Control ⌃")
+        case .function: ("die fn-Taste", "the fn key")
+        }
+        return language == .german ? "Bereit. Halte \(german) und rede." : "Ready. Hold \(english) and speak."
+    }
 }
