@@ -1,0 +1,21 @@
+name: Etwas funktioniert nicht / Something does not work
+description: Fehler in der App. A problem with the app.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Was ist passiert, und was hast du erwartet? / What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac und macOS-Version / Mac and macOS version
+      placeholder: MacBook Air M2, macOS 15.2
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version der App, oder Commit / App version, or commit
