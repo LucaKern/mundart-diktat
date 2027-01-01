@@ -35,6 +35,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var transcriber: Transcriber?
     private var activeModel: URL? // the loaded model, or the one being loaded
     private var loading: Task<Void, Never>?
+    private var transcribing: Task<Void, Never>?
     private var download: Download?
     private var modelItems: [NSMenuItem] = []
     private var afterDictation: [() -> Void] = []
@@ -63,6 +64,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         checkPermissions()
 
         if !Permissions.microphone || !Permissions.keyboard || modelURL == nil { setup.show(settings.language) }
+    }
+
+    /// whisper.cpp crashes if the app exits while it loads a model or transcribes, so let that finish first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let busy = loading ?? transcribing else { return .terminateNow }
+        afterDictation = []
+        Task {
+            await busy.value
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -244,16 +256,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func finishRecording() {
-        guard state == .recording, let transcriber else { return }
+        guard state == .recording else { return }
         endTimeLimit()
         state = .transcribing
-        Task {
+        transcribing = Task {
+            defer { transcribing = nil }
             // Sound arrives in chunks, and people let go of the key on their last syllable.
             try? await Task.sleep(for: .milliseconds(200))
             let samples = recorder.stop()
             do {
                 let words = settings.words
-                if let text = try await transcriber.transcribe(samples, words: words) {
+                if let text = try await transcriber?.transcribe(samples, words: words) {
                     lastText = text
                     paster.insert(settings.addSpace ? text + " " : text)
                     endDictation()
