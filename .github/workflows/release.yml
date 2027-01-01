@@ -1,0 +1,31 @@
+# Builds the app for a version tag such as v0.1.0 and prepares a draft release.
+# Nothing is public until someone publishes the draft on GitHub.
+name: Release
+on:
+  push:
+    tags: ["v[0-9]*"]
+permissions:
+  contents: write
+jobs:
+  draft:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the app's version
+        run: test "$GITHUB_REF_NAME" = "v$(plutil -extract CFBundleShortVersionString raw Info.plist)"
+      - run: scripts/build-whisper.sh
+      - run: swift test
+      - run: scripts/build-app.sh
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > build/notes.md <<EOF
+          For Macs with an Apple chip (M1 or newer) and macOS 14 or newer.
+          How to install and open it: [README](https://github.com/$GITHUB_REPOSITORY#install-it) · [auf Deutsch](https://github.com/$GITHUB_REPOSITORY/blob/main/README.de.md#installieren)
+
+          SHA-256 of Mundart-Diktat.zip: \`$(shasum -a 256 build/Mundart-Diktat.zip | cut -d' ' -f1)\`
+          EOF
+          gh release create "$GITHUB_REF_NAME" build/Mundart-Diktat.zip --draft --verify-tag \
+            --title "Mundart Diktat ${GITHUB_REF_NAME#v}" --notes-file build/notes.md

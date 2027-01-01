@@ -1,5 +1,7 @@
 # Mundart Diktat
 
+[Auf Deutsch lesen](README.de.md)
+
 Schweizerdeutsch reden, Hochdeutsch schreiben. A small Mac menu bar app: hold a key, speak Swiss German,
 release, and High German text appears where your cursor is.
 
@@ -8,17 +10,17 @@ release, and High German text appears where your cursor is.
 - **Your own words.** Keep a list of names and places the model should know.
 - **German and English interface.**
 
-> **Status: early.** There is no finished download yet, so you build it yourself.
-> We have not measured how well it understands free dictation in different dialects.
+> **Status: early.** We have not measured how well it understands free dictation in different dialects.
 
-## Build it
+## Install it
 
-You need a Mac with macOS 14 or newer and Apple's Command Line Tools (`xcode-select --install`).
+You need a Mac with an Apple chip (M1 or newer) and macOS 14 or newer.
 
-```bash
-scripts/build-app.sh   # builds whisper.cpp and the app
-open "build/Mundart Diktat.app"
-```
+Finished versions appear under [Releases](https://github.com/LucaKern/mundart-diktat/releases). If there is none yet, [build the app yourself](#build-it).
+
+1. Download `Mundart-Diktat.zip`, open it and move the app to your Applications folder.
+2. Open the app. macOS says it cannot check it, because the app is not registered with Apple. Close that message.
+3. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway** next to Mundart Diktat.
 
 The setup window asks for three things:
 
@@ -26,7 +28,7 @@ The setup window asks for three things:
 2. **Accessibility**, to notice the held key and to insert the text.
 3. **Speech model.** One click downloads gcoli Turbo (874 MB).
 
-After a rebuild, macOS may treat the app as a new one. If the key stops working, remove the app from
+After an update, macOS may treat the app as a new one. If the key stops working, remove the app from
 System Settings > Privacy & Security > Accessibility and allow it again.
 
 ## Use it
@@ -71,6 +73,15 @@ swift run -c release mundart-cli --model build/converted/swiss-german-turbo-q8_0
 
 The larger model is [Gschribe](https://huggingface.co/WenjaDebug/whisper-large-v3-schweizerdeutsch).
 Any other Whisper model in whisper.cpp's format works too, both here and in the app.
+
+## Build it
+
+You need Apple's Command Line Tools (`xcode-select --install`).
+
+```bash
+scripts/build-app.sh   # builds whisper.cpp and the app
+open "build/Mundart Diktat.app"
+```
 
 ## Develop
 
