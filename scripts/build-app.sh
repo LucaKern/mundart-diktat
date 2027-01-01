@@ -15,7 +15,8 @@ cp LICENSE THIRD-PARTY.md "$APP/Contents/Resources/"
 cp -R Resources/ "$APP/Contents/Resources/"
 
 # "-" signs for this Mac only. Set SIGN_IDENTITY to use a certificate.
-codesign --force --sign "${SIGN_IDENTITY:--}" "$APP"
+# The hardened runtime keeps other programs from loading code into the app and using its microphone access.
+codesign --force --options runtime --entitlements Entitlements.plist --sign "${SIGN_IDENTITY:--}" "$APP"
 codesign --verify --strict "$APP"
 # Anything outside macOS itself would be missing on other people's Macs.
 if otool -L "$APP/Contents/MacOS/MundartDiktat" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib/|/System/Library/|@rpath/libswift)'; then
