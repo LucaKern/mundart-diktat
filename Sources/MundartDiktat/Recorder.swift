@@ -45,9 +45,13 @@ final class Recorder {
         self.collector = collector
         // The engine stops by itself when the input changes. Headsets often do that as soon as they record.
         observer = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-        ) { [weak self] _ in
-            self?.restart()
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self, weak engine] _ in
+            // Leave the handler first: stopping and freeing the engine inside it can hang the app.
+            DispatchQueue.main.async {
+                guard let self, let engine, engine === self.engine else { return }
+                self.restart()
+            }
         }
     }
 
@@ -114,18 +118,20 @@ private final class Collector: @unchecked Sendable {
     }
 
     /// Adds up all channels. The converter would only take the first, but audio interfaces
-    /// often have the microphone on another one.
+    /// often have the microphone on another one. The gain keeps the noise of many channels at the level of one.
     private func mix(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
         guard let source = buffer.floatChannelData,
               let mixed = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength),
               let target = mixed.floatChannelData?[0]
         else { return nil }
         mixed.frameLength = buffer.frameLength
+        let gain = 1 / Float(buffer.format.channelCount).squareRoot()
         for frame in 0..<Int(buffer.frameLength) {
             target[frame] = 0
             for channel in 0..<Int(buffer.format.channelCount) {
                 target[frame] += source[channel][frame * buffer.stride]
             }
+            target[frame] *= gain
         }
         return mixed
     }
