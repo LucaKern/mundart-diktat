@@ -39,6 +39,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var download: Download?
     private var modelItems: [NSMenuItem] = []
     private var afterDictation: [() -> Void] = []
+    private var wantsToSpeak = false // the key went down while the last text was still being written
     private var lastText: String?
     private var timeLimit: Timer?
     private var state = State.loading { didSet { showState() } }
@@ -53,7 +54,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showState()
 
         try? FileManager.default.createDirectory(at: Settings.modelFolder, withIntermediateDirectories: true)
+        ModelDownloader.removeLeftovers(for: Settings.modelFolder)
         keys.onAction = { [weak self] in self?.handle($0) }
+        recorder.onInterrupted = { [weak self] in self?.finishRecording() }
         loadModel()
 
         // macOS does not tell apps when a permission changes, so look once a second.
@@ -214,8 +217,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func handle(_ action: HoldKeyTracker.Action) {
         switch action {
         case .start: startRecording()
-        case .stop: finishRecording()
+        case .stop:
+            wantsToSpeak = false
+            finishRecording()
         case .cancel:
+            wantsToSpeak = false
             guard state == .recording else { return }
             endTimeLimit()
             recorder.cancel()
@@ -235,9 +241,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let waiting = afterDictation
         afterDictation = []
         waiting.forEach { $0() }
+        if wantsToSpeak {
+            wantsToSpeak = false
+            startRecording()
+        }
     }
 
     private func startRecording() {
+        if state == .transcribing { wantsToSpeak = true }
         guard transcriber != nil, !isDictating else { return }
         guard Permissions.microphone else {
             state = .problem(.noMicrophone)
@@ -373,7 +384,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func copyLast() {
         guard let lastText else { return }
-        NSPasteboard.general.clearContents()
+        NSPasteboard.general.prepareForNewContents(with: .currentHostOnly)
         NSPasteboard.general.setString(lastText, forType: .string)
     }
 

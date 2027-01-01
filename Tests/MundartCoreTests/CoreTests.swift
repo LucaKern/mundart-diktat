@@ -52,17 +52,24 @@ struct SpeechGateTests {
     }
 
     @Test func acceptsSpeechLevels() {
-        #expect(SpeechGate.containsSpeech(tone(seconds: 1, level: 0.1)))
-        #expect(SpeechGate.containsSpeech([Float](repeating: 0, count: 32_000) + tone(seconds: 0.3, level: 0.05)))
+        #expect(SpeechGate.speech(in: tone(seconds: 1, level: 0.1)) != nil)
+        #expect(SpeechGate.speech(in: [Float](repeating: 0, count: 32_000) + tone(seconds: 0.3, level: 0.05)) != nil)
     }
 
     @Test func rejectsSilenceNoiseAndTaps() {
-        #expect(!SpeechGate.containsSpeech([]))
-        #expect(!SpeechGate.containsSpeech([Float](repeating: 0, count: 48_000)))
-        #expect(!SpeechGate.containsSpeech(tone(seconds: 3, level: 0.002)))
-        #expect(!SpeechGate.containsSpeech(tone(seconds: 0.2, level: 0.5)))
+        #expect(SpeechGate.speech(in: []) == nil)
+        #expect(SpeechGate.speech(in: [Float](repeating: 0, count: 48_000)) == nil)
+        #expect(SpeechGate.speech(in: tone(seconds: 3, level: 0.002)) == nil)
+        #expect(SpeechGate.speech(in: tone(seconds: 0.2, level: 0.5)) == nil)
         let click = [Float](repeating: 0, count: 16_000) + tone(seconds: 0.04, level: 0.8) + [Float](repeating: 0, count: 16_000)
-        #expect(!SpeechGate.containsSpeech(click))
+        #expect(SpeechGate.speech(in: click) == nil)
+    }
+
+    @Test func cutsSilenceBeforeAndAfter() throws {
+        let silence = [Float](repeating: 0, count: 60 * 16_000)
+        let range = try #require(SpeechGate.speech(in: silence + tone(seconds: 3, level: 0.1) + silence))
+        #expect(range.count < 4 * 16_000)
+        #expect(range.contains(60 * 16_000) && range.contains(63 * 16_000 - 1))
     }
 }
 
@@ -102,6 +109,23 @@ struct HoldKeyTests {
         var tracker = HoldKeyTracker(key: option)
         #expect(tracker.otherKeyPressed() == nil)
         #expect(tracker.modifiersChanged(keyCode: 58, flags: 0x20) == nil)
+    }
+
+    @Test func aMissedReleaseCancels() {
+        var tracker = HoldKeyTracker(key: option)
+        _ = tracker.modifiersChanged(keyCode: 61, flags: option.flag)
+        #expect(tracker.looked(isDown: true) == nil)
+        #expect(tracker.looked(isDown: false) == nil)
+        #expect(tracker.looked(isDown: false) == .cancel)
+        #expect(tracker.looked(isDown: false) == nil)
+        #expect(tracker.modifiersChanged(keyCode: 61, flags: option.flag) == .start)
+    }
+
+    @Test func aKeyThatNeverLooksPressedIsNotCancelled() {
+        var tracker = HoldKeyTracker(key: option)
+        _ = tracker.modifiersChanged(keyCode: 61, flags: option.flag)
+        for _ in 0..<5 { #expect(tracker.looked(isDown: false) == nil) }
+        #expect(tracker.modifiersChanged(keyCode: 61, flags: 0) == .stop)
     }
 
     @Test func changingTheKeyCancels() {

@@ -42,6 +42,15 @@ struct DownloaderTests {
         #expect(seen == seen.sorted())
     }
 
+    @Test func removesWhatAKilledAppLeftBehind() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ready = models.appendingPathComponent(ModelCatalog.turbo.fileName)
+        try content.write(to: ready)
+        try content.write(to: root.appendingPathComponent("app/\(ModelCatalog.turbo.fileName).download"))
+        ModelDownloader.removeLeftovers(for: models)
+        #expect(try leftovers() == ["models/\(ModelCatalog.turbo.fileName)"])
+    }
+
     @Test func replacesABrokenFile() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try content.write(to: root.appendingPathComponent("model.bin"))

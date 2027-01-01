@@ -4,6 +4,9 @@ import MundartCore
 /// Inserts text at the cursor by pasting it, then puts the old clipboard content back.
 @MainActor
 final class Paster {
+    /// Marks the key press this app sends, so that it does not count as the user typing.
+    nonisolated static let eventMark: Int64 = 0x6d756e64
+
     private let swap = ClipboardSwap(board: SystemClipboard())
     private var restore: DispatchWorkItem?
 
@@ -35,6 +38,7 @@ final class Paster {
         for isDown in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: v, keyDown: isDown)
             event?.flags = .maskCommand
+            event?.setIntegerValueField(.eventSourceUserData, value: Self.eventMark)
             event?.post(tap: .cghidEventTap)
         }
     }
@@ -67,7 +71,7 @@ final class SystemClipboard: Clipboard {
         // Asks clipboard managers not to keep dictated text. See nspasteboard.org.
         item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
-        board.clearContents()
+        board.prepareForNewContents(with: .currentHostOnly) // not to the iPhone over Universal Clipboard
         board.writeObjects([item])
     }
 }
