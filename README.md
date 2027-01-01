@@ -36,8 +36,9 @@ System Settings > Privacy & Security > Accessibility and allow it again.
 Hold the **right Option key**, speak, release. You can pick another key in the menu.
 If you press any other key while holding, the recording is thrown away, so shortcuts and characters like @ still work.
 
-The app pastes the text and then puts your old clipboard content back.
-If the text landed in the wrong place, choose **Copy last text** in the menu.
+The app pastes the text and then puts your old clipboard content back. A password copied from a password manager is not put back.
+If you switch to another app before the text is ready, nothing is pasted.
+In that case, or if the text landed in the wrong place, choose **Copy last text** in the menu.
 
 Under **Speech model** in the menu you can switch between two models, or pick your own file:
 

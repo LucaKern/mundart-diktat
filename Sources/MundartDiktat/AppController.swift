@@ -29,7 +29,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         .init(title: .modelTitle, why: .modelWhy, button: { [weak self] in self?.setupButton($0) ?? "" },
               isDone: { [weak self] in self?.transcriber != nil || self?.loading != nil },
               action: { [weak self] in self?.setupModel() }),
-    ])
+    ], ready: { [weak self] in self.map { $0.settings.holdKey.readyHint($0.settings.language) } ?? "" })
 
     private var statusItem: NSStatusItem!
     private var transcriber: Transcriber?
@@ -39,6 +39,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var download: Download?
     private var modelItems: [NSMenuItem] = []
     private var afterDictation: [() -> Void] = []
+    private var wantsToSpeak = false // the key went down while the last text was still being written
     private var lastText: String?
     private var timeLimit: Timer?
     private var state = State.loading { didSet { showState() } }
@@ -53,7 +54,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showState()
 
         try? FileManager.default.createDirectory(at: Settings.modelFolder, withIntermediateDirectories: true)
+        ModelDownloader.removeLeftovers(for: Settings.modelFolder)
         keys.onAction = { [weak self] in self?.handle($0) }
+        recorder.onInterrupted = { [weak self] in self?.finishRecording() }
         loadModel()
 
         // macOS does not tell apps when a permission changes, so look once a second.
@@ -214,8 +217,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func handle(_ action: HoldKeyTracker.Action) {
         switch action {
         case .start: startRecording()
-        case .stop: finishRecording()
+        case .stop:
+            wantsToSpeak = false
+            finishRecording()
         case .cancel:
+            wantsToSpeak = false
             guard state == .recording else { return }
             endTimeLimit()
             recorder.cancel()
@@ -235,9 +241,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let waiting = afterDictation
         afterDictation = []
         waiting.forEach { $0() }
+        if wantsToSpeak {
+            wantsToSpeak = false
+            startRecording()
+        }
     }
 
     private func startRecording() {
+        if state == .transcribing { wantsToSpeak = true }
         guard transcriber != nil, !isDictating else { return }
         guard Permissions.microphone else {
             state = .problem(.noMicrophone)
@@ -261,6 +272,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard state == .recording else { return }
         endTimeLimit()
         state = .transcribing
+        let target = NSWorkspace.shared.frontmostApplication?.processIdentifier
         transcribing = Task {
             defer { transcribing = nil }
             // Sound arrives in chunks, and people let go of the key on their last syllable.
@@ -270,8 +282,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let words = settings.words
                 if let text = try await transcriber?.transcribe(samples, words: words) {
                     lastText = text
-                    paster.insert(settings.addSpace ? text + " " : text)
-                    endDictation()
+                    // Private words must not land in a chat that came to the front in the meantime.
+                    if NSWorkspace.shared.frontmostApplication?.processIdentifier == target {
+                        paster.insert(settings.addSpace ? text + " " : text)
+                        endDictation()
+                    } else {
+                        endDictation(.otherApp) // the menu still offers the text
+                    }
                 } else {
                     endDictation(.nothingHeard)
                 }
@@ -373,7 +390,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func copyLast() {
         guard let lastText else { return }
-        NSPasteboard.general.clearContents()
+        NSPasteboard.general.prepareForNewContents(with: .currentHostOnly)
         NSPasteboard.general.setString(lastText, forType: .string)
     }
 
@@ -381,12 +398,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let key = (sender.representedObject as? String).flatMap(HoldKey.init) else { return }
         settings.holdKey = key
         keys.change(to: key)
+        setup.refresh()
     }
 
     @objc private func pickLanguage(_ sender: NSMenuItem) {
         guard let language = (sender.representedObject as? String).flatMap(AppLanguage.init) else { return }
         settings.language = language
         showState()
+        setup.refresh()
     }
 
     @objc private func toggleSpace() { settings.addSpace.toggle() }

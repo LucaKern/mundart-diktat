@@ -18,7 +18,7 @@ public enum ModelDownloader {
         _ model: CatalogModel, from base: URL, to folder: URL,
         progress: @escaping @Sendable (_ percent: Int) -> Void
     ) async throws -> URL {
-        let unchecked = folder.deletingLastPathComponent().appendingPathComponent(model.fileName + ".download")
+        let unchecked = uncheckedFile(of: model, for: folder)
         defer { try? FileManager.default.removeItem(at: unchecked) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
@@ -29,6 +29,15 @@ public enum ModelDownloader {
         let file = folder.appendingPathComponent(model.fileName)
         guard rename(unchecked.path, file.path) == 0 else { throw Problem.cannotSave }
         return file
+    }
+
+    /// Removes what a download left behind when the app was killed.
+    public static func removeLeftovers(for folder: URL) {
+        for model in ModelCatalog.all { try? FileManager.default.removeItem(at: uncheckedFile(of: model, for: folder)) }
+    }
+
+    private static func uncheckedFile(of model: CatalogModel, for folder: URL) -> URL {
+        folder.deletingLastPathComponent().appendingPathComponent(model.fileName + ".download")
     }
 
     private static func fetch(

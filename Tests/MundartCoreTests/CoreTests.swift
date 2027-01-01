@@ -52,17 +52,49 @@ struct SpeechGateTests {
     }
 
     @Test func acceptsSpeechLevels() {
-        #expect(SpeechGate.containsSpeech(tone(seconds: 1, level: 0.1)))
-        #expect(SpeechGate.containsSpeech([Float](repeating: 0, count: 32_000) + tone(seconds: 0.3, level: 0.05)))
+        #expect(SpeechGate.speech(in: tone(seconds: 1, level: 0.1)) != nil)
+        #expect(SpeechGate.speech(in: [Float](repeating: 0, count: 32_000) + tone(seconds: 0.3, level: 0.05)) != nil)
     }
 
     @Test func rejectsSilenceNoiseAndTaps() {
-        #expect(!SpeechGate.containsSpeech([]))
-        #expect(!SpeechGate.containsSpeech([Float](repeating: 0, count: 48_000)))
-        #expect(!SpeechGate.containsSpeech(tone(seconds: 3, level: 0.002)))
-        #expect(!SpeechGate.containsSpeech(tone(seconds: 0.2, level: 0.5)))
+        #expect(SpeechGate.speech(in: []) == nil)
+        #expect(SpeechGate.speech(in: [Float](repeating: 0, count: 48_000)) == nil)
+        #expect(SpeechGate.speech(in: tone(seconds: 3, level: 0.002)) == nil)
+        #expect(SpeechGate.speech(in: tone(seconds: 0.2, level: 0.5)) == nil)
         let click = [Float](repeating: 0, count: 16_000) + tone(seconds: 0.04, level: 0.8) + [Float](repeating: 0, count: 16_000)
-        #expect(!SpeechGate.containsSpeech(click))
+        #expect(SpeechGate.speech(in: click) == nil)
+    }
+
+    @Test func cutsSilenceBeforeAndAfter() throws {
+        let silence = [Float](repeating: 0, count: 60 * 16_000)
+        let range = try #require(SpeechGate.speech(in: silence + tone(seconds: 3, level: 0.1) + silence))
+        #expect(range.count < 4 * 16_000)
+        #expect(range.contains(60 * 16_000) && range.contains(63 * 16_000 - 1))
+    }
+
+    @Test func shortensLongPauses() throws {
+        let first = tone(seconds: 1, level: 0.1)
+        let second = tone(seconds: 1.5, level: 0.2)
+        let trimmed = try #require(SpeechGate.trimmed(first + [Float](repeating: 0, count: 5 * 16_000) + second))
+        #expect(trimmed.count == first.count + 9_600 + second.count)
+        #expect(Array(trimmed.prefix(first.count)) == first)
+        #expect(Array(trimmed.suffix(second.count)) == second)
+    }
+
+    @Test func keepsShortPauses() {
+        let speech = tone(seconds: 1, level: 0.1)
+        let recording = speech + [Float](repeating: 0, count: 16_000) + speech
+        #expect(SpeechGate.trimmed(recording) == recording)
+        #expect(SpeechGate.trimmed([Float](repeating: 0, count: 48_000)) == nil)
+    }
+
+    @Test func shortensEveryLongPause() throws {
+        let speech = tone(seconds: 1, level: 0.1)
+        let pauses = [3, 1, 10].map { [Float](repeating: 0, count: $0 * 16_000) }
+        let recording = speech + pauses[0] + speech + pauses[1] + speech + pauses[2] + speech
+        let trimmed = try #require(SpeechGate.trimmed(recording))
+        #expect(trimmed.count == 4 * speech.count + 9_600 + 16_000 + 9_600)
+        #expect(Array(trimmed.suffix(speech.count)) == speech)
     }
 }
 
@@ -102,6 +134,23 @@ struct HoldKeyTests {
         var tracker = HoldKeyTracker(key: option)
         #expect(tracker.otherKeyPressed() == nil)
         #expect(tracker.modifiersChanged(keyCode: 58, flags: 0x20) == nil)
+    }
+
+    @Test func aMissedReleaseCancels() {
+        var tracker = HoldKeyTracker(key: option)
+        _ = tracker.modifiersChanged(keyCode: 61, flags: option.flag)
+        #expect(tracker.looked(isDown: true) == nil)
+        #expect(tracker.looked(isDown: false) == nil)
+        #expect(tracker.looked(isDown: false) == .cancel)
+        #expect(tracker.looked(isDown: false) == nil)
+        #expect(tracker.modifiersChanged(keyCode: 61, flags: option.flag) == .start)
+    }
+
+    @Test func aKeyThatNeverLooksPressedIsNotCancelled() {
+        var tracker = HoldKeyTracker(key: option)
+        _ = tracker.modifiersChanged(keyCode: 61, flags: option.flag)
+        for _ in 0..<5 { #expect(tracker.looked(isDown: false) == nil) }
+        #expect(tracker.modifiersChanged(keyCode: 61, flags: 0) == .stop)
     }
 
     @Test func changingTheKeyCancels() {
@@ -260,6 +309,17 @@ struct LanguageTests {
         #expect(AppLanguage.preferred(from: ["gsw-CH"]) == .german)
         #expect(AppLanguage.preferred(from: ["fr-CH", "de-CH"]) == .english)
         #expect(AppLanguage.preferred(from: []) == .english)
+    }
+
+    @Test func readyHintNamesTheChosenKeyInBothLanguages() {
+        #expect(HoldKey.rightOption.readyHint(.german) == "Bereit. Halte die rechte Optionstaste ⌥ und rede.")
+        #expect(HoldKey.rightOption.readyHint(.english) == "Ready. Hold Right Option ⌥ and speak.")
+        #expect(HoldKey.function.readyHint(.english) == "Ready. Hold the fn key and speak.")
+        for language in AppLanguage.allCases {
+            let hints = HoldKey.allCases.map { $0.readyHint(language) }
+            #expect(Set(hints).count == HoldKey.allCases.count)
+            #expect(hints.allSatisfy { !$0.contains("ß") })
+        }
     }
 
     @Test func noTextIsEmptyOrUsesSharpS() {

@@ -17,9 +17,9 @@ public actor Transcriber {
 
     /// Returns nil when there is no speech in the recording.
     public func transcribe(_ samples: [Float], words: WordList, beamSize: Int = 5) throws -> String? {
-        guard SpeechGate.containsSpeech(samples) else { return nil }
+        guard let speech = SpeechGate.trimmed(samples) else { return nil }
         let threads = max(1, min(8, ProcessInfo.processInfo.activeProcessorCount - 2))
-        let result = samples.withUnsafeBufferPointer { buffer in
+        let result = speech.withUnsafeBufferPointer { buffer in
             shim_transcribe(model, buffer.baseAddress, Int32(buffer.count), words.prompt, Int32(beamSize), Int32(threads))
         }
         guard let result else { throw Problem.transcriptionFailed }

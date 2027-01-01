@@ -32,6 +32,8 @@ public struct HoldKeyTracker {
 
     public private(set) var key: HoldKey
     private var isHeld = false
+    private var wasSeenDown = false
+    private var timesSeenUp = 0
 
     public init(key: HoldKey) { self.key = key }
 
@@ -40,6 +42,8 @@ public struct HoldKeyTracker {
         let isDown = flags & key.flag != 0
         if isDown && !isHeld {
             isHeld = true
+            wasSeenDown = false
+            timesSeenUp = 0
             return .start
         }
         if !isDown && isHeld {
@@ -47,6 +51,20 @@ public struct HoldKeyTracker {
             return .stop
         }
         return nil
+    }
+
+    /// macOS hides some key releases from apps, for example while a menu or a password prompt is open.
+    /// So look at the key itself from time to time while it is held. Two looks in a row must agree,
+    /// and a key that never looked pressed is not trusted, so a normal dictation is never cancelled.
+    public mutating func looked(isDown: Bool) -> Action? {
+        guard isHeld else { return nil }
+        if isDown {
+            wasSeenDown = true
+            timesSeenUp = 0
+            return nil
+        }
+        timesSeenUp += 1
+        return wasSeenDown && timesSeenUp >= 2 ? cancelIfHeld() : nil
     }
 
     public mutating func otherKeyPressed() -> Action? { cancelIfHeld() }
